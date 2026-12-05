@@ -2,7 +2,6 @@
 import React, { useState, useEffect } from "react";
 import "./App.css";
 
-// LIVE RENDER BACKEND URL
 const API_URL =
   "https://best-firend-goal.onrender.com/api/quizzes";
 
@@ -38,11 +37,14 @@ async function apiRequest(url, options = {}) {
 
 function App() {
   const [page, setPage] = useState("home");
+
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [questions, setQuestions] = useState(defaultQuestions);
 
   const [shareLink, setShareLink] = useState("");
+  const [resultShareLink, setResultShareLink] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -55,16 +57,21 @@ function App() {
 
   const [resultsData, setResultsData] = useState(null);
 
-  // Check shared quiz or results link
+  // Check shared quiz or individual result link
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+
     const quizCode = params.get("quiz");
     const resultsCode = params.get("results");
+    const resultId = params.get("resultId");
 
-    if (resultsCode) {
-      loadResults(resultsCode);
+    if (resultsCode && resultId) {
+      loadResults(resultsCode, resultId);
     } else if (quizCode) {
       loadFriendQuiz(quizCode);
+    } else if (resultsCode || resultId) {
+      setError("Invalid result link.");
+      setPage("error");
     }
   }, []);
 
@@ -86,17 +93,17 @@ function App() {
     }
   };
 
-  // Load Creator Results
-  const loadResults = async (shareCode) => {
+  // Load Individual Friend Result
+  const loadResults = async (shareCode, resultId) => {
     setPage("loading");
     setError("");
 
     try {
       const data = await apiRequest(
-        `${API_URL}/${encodeURIComponent(shareCode)}/results`
+        `${API_URL}/${encodeURIComponent(shareCode)}/results/${encodeURIComponent(resultId)}`
       );
 
-      setResultsData(data.quiz || data);
+      setResultsData(data);
       setPage("results");
     } catch (err) {
       setError(err.message);
@@ -149,9 +156,7 @@ function App() {
       }
 
       setShareLink(
-        `${window.location.origin}/?quiz=${encodeURIComponent(
-          data.quiz.shareCode
-        )}`
+        `${window.location.origin}/?quiz=${encodeURIComponent(data.quiz.shareCode)}`
       );
 
       setPage("success");
@@ -180,7 +185,7 @@ function App() {
     setFriendAnswers(updated);
   };
 
-  // Submit Friend Answers
+  // Submit Friend Answers and Create Individual Result Link
   const handleFriendSubmit = async (e) => {
     e.preventDefault();
 
@@ -193,7 +198,7 @@ function App() {
     setError("");
 
     try {
-      await apiRequest(
+      const data = await apiRequest(
         `${API_URL}/${encodeURIComponent(friendQuiz.shareCode)}/answer`,
         {
           method: "POST",
@@ -205,31 +210,20 @@ function App() {
         }
       );
 
+      if (!data.resultId) {
+        throw new Error("Answer submitted, but result ID was not received.");
+      }
+
+      const link =
+        `${window.location.origin}/?results=${encodeURIComponent(friendQuiz.shareCode)}&resultId=${encodeURIComponent(data.resultId)}`;
+
+      setResultShareLink(link);
       setPage("friend-success");
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  };
-
-  // WhatsApp Share Results
-  const sendAnswersToFriend = () => {
-    const resultsLink =
-      `${window.location.origin}/?results=${encodeURIComponent(
-        friendQuiz.shareCode
-      )}`;
-
-    const message =
-      `Hello ${friendQuiz.creatorName}! 💜\n\n` +
-      `${friendName} has completed your Best Friend Quiz!\n\n` +
-      `Click here to see the answers:\n${resultsLink}\n\n` +
-      `Friendship Forever! ✨`;
-
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(message)}`,
-      "_blank"
-    );
   };
 
   // Copy Creator Quiz Link
@@ -239,6 +233,16 @@ function App() {
       alert("Share link copied successfully! 💜");
     } catch {
       alert("Please copy this link manually: " + shareLink);
+    }
+  };
+
+  // Copy Individual Result Link
+  const copyResultLink = async () => {
+    try {
+      await navigator.clipboard.writeText(resultShareLink);
+      alert("Answer Result Link copied successfully! 💜");
+    } catch {
+      alert("Please copy this link manually: " + resultShareLink);
     }
   };
 
@@ -351,9 +355,7 @@ function App() {
                 </div>
               ))}
 
-              {error && (
-                <p className="error-message">{error}</p>
-              )}
+              {error && <p className="error-message">{error}</p>}
 
               <button
                 className="primary-btn full-btn"
@@ -475,9 +477,7 @@ function App() {
                 </div>
               ))}
 
-              {error && (
-                <p className="error-message">{error}</p>
-              )}
+              {error && <p className="error-message">{error}</p>}
 
               <button
                 className="primary-btn full-btn"
@@ -506,21 +506,28 @@ function App() {
 
             <p>
               Your answers have been successfully saved.
-              You made your friendship story even more special!
             </p>
 
             <h2>Friendship Forever! ✨</h2>
 
+            <h3>Copy this Result Link and send it to {friendQuiz?.creatorName} 💌</h3>
+
+            <input
+              type="text"
+              value={resultShareLink}
+              readOnly
+            />
+
             <button
               className="primary-btn"
-              onClick={sendAnswersToFriend}
+              onClick={copyResultLink}
             >
-              💌 Send Answers to Your Friend
+              Copy Answer Result Link 💜
             </button>
 
             <p>
-              Share your quiz answers with the friend who
-              created this quiz!
+              You can send this copied link manually through WhatsApp
+              or any other app.
             </p>
           </section>
         )}
@@ -533,48 +540,34 @@ function App() {
 
             <h1>{resultsData.creatorName}'s Quiz Results</h1>
 
-            <p>
-              Here are the answers submitted by your friends!
-            </p>
+            <div className="form-card">
+              <h2>💜 {resultsData.friendAnswer.friendName}</h2>
+              <p>Age: {resultsData.friendAnswer.friendAge}</p>
 
-            {resultsData.friendAnswers &&
-            resultsData.friendAnswers.length > 0 ? (
-              resultsData.friendAnswers.map((friend, friendIndex) => (
-                <div className="form-card" key={friend._id || friendIndex}>
-                  <h2>💜 {friend.friendName}</h2>
-                  <p>Age: {friend.friendAge}</p>
-
-                  {(resultsData.questions || []).map(
-                    (question, index) => (
-                      <div className="question-item" key={index}>
-                        <label>
-                          Question {index + 1}: {question}
-                        </label>
-
-                        <p>
-                          Answer:{" "}
-                          {friend.answers?.[index] || "No answer"}
-                        </p>
-                      </div>
-                    )
-                  )}
+              {(resultsData.questions || []).map((question, index) => (
+                <div className="question-item" key={index}>
+                  <label>
+                    Question {index + 1}: {question}
+                  </label>
 
                   <p>
-                    <small>
-                      Submitted:{" "}
-                      {friend.submittedAt
-                        ? new Date(friend.submittedAt).toLocaleString()
-                        : "Date unavailable"}
-                    </small>
+                    Answer:{" "}
+                    {resultsData.friendAnswer.answers?.[index] || "No answer"}
                   </p>
                 </div>
-              ))
-            ) : (
-              <div className="form-card">
-                <h2>No Answers Yet 💜</h2>
-                <p>Your friends have not submitted answers yet.</p>
-              </div>
-            )}
+              ))}
+
+              <p>
+                <small>
+                  Submitted:{" "}
+                  {resultsData.friendAnswer.submittedAt
+                    ? new Date(
+                        resultsData.friendAnswer.submittedAt
+                      ).toLocaleString()
+                    : "Date unavailable"}
+                </small>
+              </p>
+            </div>
           </section>
         )}
 
