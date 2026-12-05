@@ -2,8 +2,39 @@
 import React, { useState, useEffect } from "react";
 import "./App.css";
 
-const API_URL = "http://localhost:5000/api/quizzes";
+// LIVE RENDER BACKEND URL
+const API_URL =
+  "https://best-firend-goal.onrender.com/api/quizzes";
+
 const defaultQuestions = Array(10).fill("");
+
+async function apiRequest(url, options = {}) {
+  let response;
+
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers
+      }
+    });
+  } catch (error) {
+    throw new Error(
+      "Cannot connect to backend. Please check your internet or try again."
+    );
+  }
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || `Request failed (${response.status})`
+    );
+  }
+
+  return data;
+}
 
 function App() {
   const [page, setPage] = useState("home");
@@ -24,7 +55,7 @@ function App() {
 
   const [resultsData, setResultsData] = useState(null);
 
-  // Check shared quiz link or results link
+  // Check shared quiz or results link
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const quizCode = params.get("quiz");
@@ -40,19 +71,14 @@ function App() {
   // Load Friend Quiz
   const loadFriendQuiz = async (shareCode) => {
     setPage("loading");
+    setError("");
 
     try {
-      const response = await fetch(
+      const data = await apiRequest(
         `${API_URL}/${encodeURIComponent(shareCode)}`
       );
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Quiz not found");
-      }
-
-      setFriendQuiz(data);
+      setFriendQuiz(data.quiz || data);
       setPage("friend-details");
     } catch (err) {
       setError(err.message);
@@ -63,17 +89,12 @@ function App() {
   // Load Creator Results
   const loadResults = async (shareCode) => {
     setPage("loading");
+    setError("");
 
     try {
-      const response = await fetch(
+      const data = await apiRequest(
         `${API_URL}/${encodeURIComponent(shareCode)}/results`
       );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Results not found");
-      }
 
       setResultsData(data.quiz || data);
       setPage("results");
@@ -114,26 +135,23 @@ function App() {
     setError("");
 
     try {
-      const response = await fetch(`${API_URL}/create`, {
+      const data = await apiRequest(`${API_URL}/create`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
         body: JSON.stringify({
           creatorName: name.trim(),
           creatorAge: Number(age),
-          questions
+          questions: questions.map((q) => q.trim())
         })
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Quiz creation failed");
+      if (!data.quiz?.shareCode) {
+        throw new Error("Quiz created, but share code was not received.");
       }
 
       setShareLink(
-        `${window.location.origin}/?quiz=${data.quiz.shareCode}`
+        `${window.location.origin}/?quiz=${encodeURIComponent(
+          data.quiz.shareCode
+        )}`
       );
 
       setPage("success");
@@ -175,26 +193,17 @@ function App() {
     setError("");
 
     try {
-      const response = await fetch(
+      await apiRequest(
         `${API_URL}/${encodeURIComponent(friendQuiz.shareCode)}/answer`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
           body: JSON.stringify({
             friendName: friendName.trim(),
             friendAge: Number(friendAge),
-            answers: friendAnswers
+            answers: friendAnswers.map((a) => a.trim())
           })
         }
       );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Answer submission failed");
-      }
 
       setPage("friend-success");
     } catch (err) {
@@ -204,7 +213,7 @@ function App() {
     }
   };
 
-  // WhatsApp Share Results Link
+  // WhatsApp Share Results
   const sendAnswersToFriend = () => {
     const resultsLink =
       `${window.location.origin}/?results=${encodeURIComponent(
@@ -217,10 +226,10 @@ function App() {
       `Click here to see the answers:\n${resultsLink}\n\n` +
       `Friendship Forever! ✨`;
 
-    const whatsappURL =
-      `https://wa.me/?text=${encodeURIComponent(message)}`;
-
-    window.open(whatsappURL, "_blank");
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(message)}`,
+      "_blank"
+    );
   };
 
   // Copy Creator Quiz Link
@@ -244,7 +253,6 @@ function App() {
       </nav>
 
       <main>
-        {/* HOME PAGE */}
         {page === "home" && (
           <section className="home-page">
             <div className="hero-content">
@@ -316,7 +324,6 @@ function App() {
           </section>
         )}
 
-        {/* CREATOR QUESTIONS */}
         {page === "questions" && (
           <section className="questions-page">
             <span className="small-badge">💜 CREATE YOUR QUIZ</span>
@@ -366,13 +373,10 @@ function App() {
           </section>
         )}
 
-        {/* CREATOR SUCCESS */}
         {page === "success" && (
           <section className="success-page">
             <div className="success-icon">💜</div>
-
             <span className="small-badge">QUIZ READY</span>
-
             <h1>Beautiful Start, {name}!</h1>
 
             <p>
@@ -403,11 +407,9 @@ function App() {
           </section>
         )}
 
-        {/* FRIEND DETAILS PAGE */}
         {page === "friend-details" && friendQuiz && (
           <section className="success-page">
             <span className="small-badge">💜 FRIENDSHIP QUIZ</span>
-
             <h1>{friendQuiz.creatorName}'s Quiz</h1>
 
             <p>
@@ -419,7 +421,6 @@ function App() {
               <h2>About You 💜</h2>
 
               <label>Your Name</label>
-
               <input
                 type="text"
                 placeholder="Enter your name"
@@ -429,7 +430,6 @@ function App() {
               />
 
               <label>Your Age</label>
-
               <input
                 type="number"
                 placeholder="Enter your age"
@@ -447,21 +447,16 @@ function App() {
           </section>
         )}
 
-        {/* FRIEND QUESTIONS PAGE */}
         {page === "friend-questions" && friendQuiz && (
           <section className="questions-page">
             <span className="small-badge">💜 FRIENDSHIP QUIZ</span>
-
             <h1>{friendQuiz.creatorName}'s Questions</h1>
 
             <p>
               Welcome {friendName}! Answer all 10 questions.
             </p>
 
-            <form
-              className="questions-form"
-              onSubmit={handleFriendSubmit}
-            >
+            <form className="questions-form" onSubmit={handleFriendSubmit}>
               {friendQuiz.questions.map((question, index) => (
                 <div className="question-item" key={index}>
                   <label>
@@ -502,14 +497,10 @@ function App() {
           </section>
         )}
 
-        {/* FRIEND THANK YOU PAGE */}
         {page === "friend-success" && (
           <section className="success-page">
             <div className="success-icon">💜</div>
-
-            <span className="small-badge">
-              ANSWERS SUBMITTED
-            </span>
+            <span className="small-badge">ANSWERS SUBMITTED</span>
 
             <h1>Thank You for Answering, {friendName}!</h1>
 
@@ -534,7 +525,6 @@ function App() {
           </section>
         )}
 
-        {/* CREATOR RESULTS PAGE */}
         {page === "results" && resultsData && (
           <section className="questions-page">
             <span className="small-badge">
@@ -551,10 +541,7 @@ function App() {
             resultsData.friendAnswers.length > 0 ? (
               resultsData.friendAnswers.map((friend, friendIndex) => (
                 <div className="form-card" key={friend._id || friendIndex}>
-                  <h2>
-                    💜 {friend.friendName}
-                  </h2>
-
+                  <h2>💜 {friend.friendName}</h2>
                   <p>Age: {friend.friendAge}</p>
 
                   {(resultsData.questions || []).map(
@@ -591,7 +578,6 @@ function App() {
           </section>
         )}
 
-        {/* LOADING */}
         {page === "loading" && (
           <section className="success-page">
             <h1>Loading Friendship Quiz... 💜</h1>
@@ -599,13 +585,10 @@ function App() {
           </section>
         )}
 
-        {/* ERROR */}
         {page === "error" && (
           <section className="success-page">
             <div className="success-icon">💔</div>
-
             <h1>Quiz Not Found</h1>
-
             <p>{error}</p>
 
             <button
