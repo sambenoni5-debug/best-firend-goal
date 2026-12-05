@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const quizSchema = new mongoose.Schema(
@@ -33,9 +34,26 @@ const quizSchema = new mongoose.Schema(
 
     friendAnswers: [
       {
-        friendName: String,
-        friendAge: Number,
-        answers: [String],
+        resultId: {
+          type: String,
+          required: true
+        },
+
+        friendName: {
+          type: String,
+          required: true
+        },
+
+        friendAge: {
+          type: Number,
+          required: true
+        },
+
+        answers: {
+          type: [String],
+          required: true
+        },
+
         submittedAt: {
           type: Date,
           default: Date.now
